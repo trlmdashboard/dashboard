@@ -31,6 +31,7 @@ input[type=range]{width:100%}
 #wrap{position:relative;background:#000;border:1px solid var(--line);border-radius:10px;overflow:hidden;min-height:260px}
 #view{display:block;width:100%;max-height:70vh;object-fit:contain}
 #hint{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--mut)}
+#hint[hidden]{display:none}
 #status{margin:8px 2px;color:var(--mut);min-height:20px}#status.err{color:var(--bad)}
 #chart{width:100%;height:130px;display:block}
 progress{width:100%;height:6px}
@@ -91,7 +92,7 @@ details summary{cursor:pointer;color:var(--mut)}
   </div>
   <div class="card">
     <details>
-      <summary>Model files (offline / blocked network)</summary>
+      <summary>Model files (if the download is blocked)</summary>
       <label class="file">Load detector .onnx<input id="fDet" type="file" accept=".onnx"></label>
       <label class="file">Load density .onnx<input id="fDen" type="file" accept=".onnx"></label>
     </details>

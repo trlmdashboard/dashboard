@@ -56,20 +56,23 @@ details summary{cursor:pointer;color:var(--mut)}
       <option value="dense">Density map: packed crowds</option>
       <option value="auto">Auto: run both, pick one</option>
     </select>
-    <label>Detector model</label>
+    <label>YOLO model</label>
     <select id="model">
-      <option value="dfine_n_coco">D-FINE Nano (fastest, ~15 MB)</option>
-      <option value="dfine_s_obj2coco" selected>D-FINE Small (recommended, ~40 MB)</option>
-      <option value="dfine_m_coco">D-FINE Medium (~80 MB)</option>
+      <option value="yolo26n">YOLO26 Nano (fastest, ~10 MB)</option>
+      <option value="yolo26s" selected>YOLO26 Small (~38 MB)</option>
+      <option value="yolo26m">YOLO26 Medium (more accurate, ~80 MB)</option>
     </select>
+    <label class="file">Use my own YOLO .onnx (e.g. CrowdHuman)<input id="fDet" type="file" accept=".onnx"></label>
+    <label>CrowdHuman model: what to count</label>
+    <select id="what"><option value="1">Heads (best in crowds)</option><option value="0">Whole persons</option></select>
     <label>Detail (higher finds smaller people, but slower)</label>
     <select id="detail">
       <option value="1">Normal: whole frame</option>
       <option value="2" selected>High: tiled 2x2</option>
       <option value="3">Very high: tiled 3x3</option>
     </select>
-    <label>Detection confidence: <b id="confV">0.40</b></label>
-    <input id="conf" type="range" min="0.15" max="0.8" step="0.05" value="0.4">
+    <label>Detection confidence: <b id="confV">0.25</b></label>
+    <input id="conf" type="range" min="0.15" max="0.8" step="0.05" value="0.25">
     <label>Density calibration factor: <b id="calV">1.00</b></label>
     <input id="cal" type="range" min="0.5" max="2" step="0.05" value="1">
     <div class="row"><button id="start" class="pri" disabled>Start counting</button></div>
@@ -92,8 +95,7 @@ details summary{cursor:pointer;color:var(--mut)}
   </div>
   <div class="card">
     <details>
-      <summary>Model files (if the download is blocked)</summary>
-      <label class="file">Load detector .onnx<input id="fDet" type="file" accept=".onnx"></label>
+      <summary>Density model file (if the download is blocked)</summary>
       <label class="file">Load density .onnx<input id="fDen" type="file" accept=".onnx"></label>
     </details>
   </div>
@@ -120,7 +122,8 @@ details summary{cursor:pointer;color:var(--mut)}
 <script type="module">
 const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/';
 const HLS_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1/dist/hls.min.js';
-const DET_URL = id => `https://huggingface.co/onnx-community/${id}-ONNX/resolve/main/onnx/model.onnx`;
+// A copy saved next to this page is tried first, then Hugging Face
+const DET_URLS = id => [`./${id}.onnx`, `https://huggingface.co/prithivMLmods/YOLO26-ONNX/resolve/main/${id}/${id}.onnx`];
 const DEN_URL = 'https://huggingface.co/mlboydaisuke/DM-Count-Crowd-OpenVINO/resolve/main/dmcount.onnx';
 
 const $ = id => document.getElementById(id);
@@ -183,7 +186,11 @@ async function session(kind){
   if (sessions[kind + 'Local']) return sessions[kind + 'Local'];
   if (!sessions[key]){
     const name = kind === 'det' ? 'detector model' : 'density model';
-    const buf = await fetchModel(kind === 'det' ? DET_URL($('model').value) : DEN_URL, name);
+    let buf, failure;
+    for (const url of kind === 'det' ? DET_URLS($('model').value) : [DEN_URL]){
+      try { buf = await fetchModel(url, name); break; } catch (e){ failure = e; }
+    }
+    if (!buf) throw failure;
     status(`Preparing ${name}…`);
     sessions[key] = await makeSession(buf);
   }
@@ -201,7 +208,7 @@ for (const [id, kind] of [['fDet','det'],['fDen','den']]){
   };
 }
 
-/* ---------- detection ---------- */
+/* ---------- YOLO detection ---------- */
 const det640 = document.createElement('canvas'); det640.width = det640.height = 640;
 const dx = det640.getContext('2d', {willReadFrequently:true});
 
@@ -212,24 +219,31 @@ function toTensor(ctx, w, h, mean, std){
 }
 
 async function detectRegion(m, r, conf){
-  dx.drawImage(frame, r.x, r.y, r.w, r.h, 0, 0, 640, 640);
-  const img = toTensor(dx, 640, 640, [0,0,0], [1,1,1]);
-  const names = m.s.inputNames, out = [];
+  const k = 640 / Math.max(r.w, r.h);                  // letterbox: keep the aspect ratio
+  dx.fillStyle = 'rgb(114,114,114)'; dx.fillRect(0,0,640,640);
+  dx.drawImage(frame, r.x, r.y, r.w, r.h, 0, 0, r.w*k, r.h*k);
+  const res = await m.s.run({[m.s.inputNames[0]]: toTensor(dx, 640, 640, [0,0,0], [1,1,1])});
+  const t = res[m.s.outputNames[0]], D = t.data, [,a,b] = t.dims, out = [];
   const add = (x1,y1,x2,y2,s) => out.push({
-    x1: r.x + x1*r.w, y1: r.y + y1*r.h, x2: r.x + x2*r.w, y2: r.y + y2*r.h, s, r });
-  if (names.includes('orig_target_sizes')){            // export with built-in post-processing
-    const res = await m.s.run({[names[0]]: img,
-      orig_target_sizes: new ort.Tensor('int64', BigInt64Array.from([640n,640n]), [1,2])});
-    const L = res.labels.data, B = res.boxes.data, S = res.scores.data;
-    for (let i=0;i<S.length;i++)
-      if (Number(L[i]) === 0 && S[i] >= conf) add(B[i*4]/640, B[i*4+1]/640, B[i*4+2]/640, B[i*4+3]/640, S[i]);
-  } else {                                             // Hugging Face export: logits + boxes
-    const res = await m.s.run({[names[0]]: img});
-    const L = res.logits.data, B = res.pred_boxes.data, [,q,nc] = res.logits.dims;
-    for (let i=0;i<q;i++){
-      const s = 1 / (1 + Math.exp(-L[i*nc]));          // class 0 = person
+    x1: r.x + x1/k, y1: r.y + y1/k, x2: r.x + x2/k, y2: r.y + y2/k, s, r });
+  if (b === 6){                                        // YOLO26 / YOLOv10: x1,y1,x2,y2,score,class
+    for (let i=0;i<a;i++){
+      const o = i*6;
+      if (D[o+5] === 0 && D[o+4] >= conf) add(D[o], D[o+1], D[o+2], D[o+3], D[o+4]);
+    }
+  } else if (a < b){                                   // YOLOv8 / 11 / raw 26: [1, 4+classes, anchors]
+    for (let i=0;i<b;i++){
+      const s = D[4*b+i];                              // class 0 = person
       if (s < conf) continue;
-      const cx=B[i*4], cy=B[i*4+1], w=B[i*4+2], h=B[i*4+3];
+      const cx=D[i], cy=D[b+i], w=D[2*b+i], h=D[3*b+i];
+      add(cx-w/2, cy-h/2, cx+w/2, cy+h/2, s);
+    }
+  } else {                                             // YOLOv5: [1, anchors, 5+classes]
+    const cls = b === 7 ? +$('what').value : 0;        // CrowdHuman: 0 person, 1 head
+    for (let i=0;i<a;i++){
+      const o = i*b, s = D[o+4] * D[o+5+cls];
+      if (s < conf) continue;
+      const cx=D[o], cy=D[o+1], w=D[o+2], h=D[o+3];
       add(cx-w/2, cy-h/2, cx+w/2, cy+h/2, s);
     }
   }
@@ -604,7 +618,8 @@ $('bUrl').onclick = async () => {
 $('conf').oninput = e => $('confV').textContent = (+e.target.value).toFixed(2);
 $('cal').oninput = e => $('calV').textContent = (+e.target.value).toFixed(2);
 $('boxes').onchange = render;
-$('mode').onchange = $('model').onchange = () => { if (running){ stop(); video.pause(); status('Settings changed. Press "Start counting" again.'); } recent = []; };
+$('model').addEventListener('change', () => { delete sessions.detLocal; $('fDet').value = ''; });
+$('mode').onchange = $('model').onchange = $('what').onchange = () => { if (running){ stop(); video.pause(); status('Settings changed. Press "Start counting" again.'); } recent = []; };
 $('bReset').onclick = () => { resetCounts(); render(); };
 
 function download(href, name){ const a = document.createElement('a'); a.href = href; a.download = name; a.click(); }

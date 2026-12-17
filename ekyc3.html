@@ -36,10 +36,127 @@ input[type=range]{width:100%}
 #chart{width:100%;height:130px;display:block}
 progress{width:100%;height:6px}
 details summary{cursor:pointer;color:var(--mut)}
+
+/* ---------- dashboard mode ---------- */
+#headCtl{margin-left:auto;display:flex;gap:10px;align-items:center}
+#headCtl button{width:auto;padding:8px 16px;white-space:nowrap}
+#chartBox{position:relative}
+body:not(.dash) .dashonly{display:none!important}
+body.dash .nodash,body.dash #side{display:none}
+
+body.dash{height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:#0a1016}
+body.dash::before{content:"";position:fixed;inset:-20%;z-index:-1;
+  background:radial-gradient(38% 42% at 25% 30%,#0f766e66,transparent),radial-gradient(36% 40% at 78% 70%,#1d4ed855,transparent);
+  animation:drift 18s ease-in-out infinite alternate}
+body.dash header{align-items:center;padding:12px 20px;background:#0f1419b3}
+#dTitle{display:flex;gap:14px;align-items:center}
+#dTitle h1{font-size:clamp(19px,2.1vw,32px);line-height:1.15;font-weight:750}
+#dTitle small{color:var(--mut)}
+#radar{width:46px;height:46px;flex:none;color:var(--acc)}
+#radar .sweep{transform-origin:24px 24px;animation:spin 3s linear infinite}
+#radar .blip{animation:blink 3s ease-in-out infinite}
+#clock{color:var(--txt);font-variant-numeric:tabular-nums;white-space:nowrap}
+#live{display:flex;gap:7px;align-items:center;font-size:12px;font-weight:700;letter-spacing:.05em;color:var(--mut);white-space:nowrap}
+#live::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+#live::after{content:"Standby"}
+body.running #live{color:var(--acc)}
+body.running #live::after{content:"Counting"}
+body.running #live::before{animation:ping 1.4s ease-out infinite}
+
+body.dash main{flex:1;min-height:0;display:block;padding:14px 20px}
+body.dash section{height:100%;display:grid;gap:0 14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"feed stats" "feed chart" "note chart"}
+body.dash #wrap{grid-area:feed;min-height:0;animation:rise .6s both}
+body.dash #view{position:absolute;inset:0;height:100%;max-height:none}
+body.dash #status{grid-area:note;margin:8px 2px 0}
+body.dash #chartBox{grid-area:chart;margin:0;min-height:0;display:flex;flex-direction:column;animation:rise .6s .45s both}
+body.dash #chart{flex:1;height:0;min-height:0}
+body.dash .card,body.dash .stat{background:#19212ad9}
+
+.brk{position:absolute;inset:12px;pointer-events:none;
+  --c:var(--acc);--b:linear-gradient(var(--c),var(--c));
+  background:var(--b) 0 0/30px 3px,var(--b) 0 0/3px 30px,var(--b) 100% 0/30px 3px,var(--b) 100% 0/3px 30px,
+    var(--b) 0 100%/30px 3px,var(--b) 0 100%/3px 30px,var(--b) 100% 100%/30px 3px,var(--b) 100% 100%/3px 30px;
+  background-repeat:no-repeat;animation:breathe 3s ease-in-out infinite}
+.scan{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .4s;
+  background:linear-gradient(transparent 82%,#2dd4bf40 99.5%,#2dd4bf) no-repeat}
+body.running .scan{opacity:1;animation:scan 3.6s linear infinite}
+
+body.dash #stats{grid-area:stats;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+body.dash .stat{grid-column:span 2;padding:10px 16px;animation:rise .5s both}
+body.dash .stat:nth-child(2){animation-delay:.1s}
+body.dash .stat:nth-child(3){animation-delay:.17s}
+body.dash .stat:nth-child(4){animation-delay:.24s}
+body.dash .stat:nth-child(5){grid-column:span 3;animation-delay:.31s}
+body.dash .stat:nth-child(6){grid-column:span 3;animation-delay:.38s}
+body.dash .stat b{font-size:clamp(24px,4.2vh,42px);line-height:1.2}
+body.dash .stat.main{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:16px}
+body.dash .stat.main b{font-size:clamp(52px,12vh,120px);line-height:1}
+body.dash .stat.main>small{grid-column:1;font-size:15px}
+#gauge{grid-column:2;grid-row:1/4;position:relative;width:clamp(100px,19vh,180px);aspect-ratio:1}
+#gauge svg{width:100%;height:100%;transform:rotate(-90deg)}
+#gauge circle{fill:none;stroke:var(--line);stroke-width:9}
+#gauge #arc{stroke:var(--acc);stroke-linecap:round;stroke-dasharray:0 100;transition:stroke-dasharray .6s ease-out,stroke .3s}
+#gauge div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:clamp(17px,3vh,28px);font-weight:700;line-height:1.2}
+#gauge div small{font-size:12px;font-weight:400}
+.bump{animation:bump .4s ease-out}
+#tip{position:absolute;width:10px;height:10px;margin:-5px;border-radius:50%;background:var(--acc);color:var(--acc);pointer-events:none;transition:left .3s,top .3s;animation:ping 1.6s ease-out infinite}
+#tip[hidden]{display:none}
+
+/* over the alert limit */
+body.dash .stat.alert{background:#3a1d22}
+body.dash .stat.alert #arc{stroke:var(--bad)}
+body.dash:has(.stat.alert) #wrap{border-color:var(--bad);animation:alarm 1s ease-in-out infinite alternate}
+body.dash:has(.stat.alert) .brk{--c:var(--bad)}
+
+@keyframes drift{to{transform:translate(7%,-6%) scale(1.12)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes blink{0%,60%,100%{opacity:.15}20%{opacity:1}}
+@keyframes ping{from{box-shadow:0 0 0 0 currentColor}to{box-shadow:0 0 0 11px transparent}}
+@keyframes breathe{50%{opacity:.45}}
+@keyframes scan{from{transform:translateY(-100%)}to{transform:translateY(100%)}}
+@keyframes rise{from{opacity:0;transform:translateY(22px)}}
+@keyframes bump{40%{transform:scale(1.07)}}
+@keyframes alarm{to{box-shadow:0 0 0 4px #f8717166}}
+
+/* phones and narrow or very short windows: stack and scroll */
+@media(max-width:850px),(max-height:560px){
+  body.dash{height:auto;min-height:100dvh;overflow:auto}
+  body.dash::before{inset:0;animation:none}
+}
+@media(max-width:850px){
+  body.dash header{padding:10px 12px}
+  body.dash main{padding:12px}
+  body.dash section{display:flex;flex-direction:column;height:auto}
+  body.dash #wrap{order:-2;height:48dvh;flex:none}
+  body.dash #status{order:-1;margin-bottom:8px}
+  body.dash #chart{flex:none;height:180px}
+  #headCtl{margin-left:0;flex-wrap:wrap}
+}
+@media(min-width:851px) and (max-height:560px){body.dash section{height:560px}}
+@media(prefers-reduced-motion:reduce){
+  body.dash *,body.dash::before,#live::before{animation:none!important;transition:none!important}
+  body.running .scan{opacity:0}
+}
 </style>
 </head>
 <body>
-<header><h1>Crowd Counter</h1><span>Runs in this browser. Video frames are not uploaded.</span></header>
+<header>
+  <h1 class="nodash">Crowd Counter</h1><span class="nodash">Runs in this browser. Video frames are not uploaded.</span>
+  <div id="dTitle" class="dashonly">
+    <svg id="radar" viewBox="0 0 48 48" fill="none" stroke="currentColor" aria-hidden="true">
+      <circle cx="24" cy="24" r="22" stroke-width="2"/><circle cx="24" cy="24" r="13" opacity=".4"/>
+      <path class="sweep" d="M24 24V2A22 22 0 0 1 43 13Z" fill="currentColor" fill-opacity=".45" stroke="none"/>
+      <circle class="blip" cx="33" cy="17" r="2.5" fill="currentColor" stroke="none"/>
+    </svg>
+    <div><h1>Live Crowd Monitoring Dashboard</h1><small>Camera feed and people count report</small></div>
+  </div>
+  <div id="headCtl">
+    <span id="live" class="dashonly"></span>
+    <time id="clock" class="dashonly"></time>
+    <button id="bDash">Dashboard Mode</button>
+  </div>
+</header>
 <main>
 <aside id="side">
   <div class="card">
@@ -75,7 +192,7 @@ details summary{cursor:pointer;color:var(--mut)}
     <input id="conf" type="range" min="0.15" max="0.8" step="0.05" value="0.25">
     <label>Density calibration factor: <b id="calV">1.00</b></label>
     <input id="cal" type="range" min="0.5" max="2" step="0.05" value="1">
-    <div class="row"><button id="start" class="pri" disabled>Start counting</button></div>
+    <div class="row" id="startRow"><button id="start" class="pri" disabled>Start counting</button></div>
     <label class="chk"><input id="step" type="checkbox"> Video file: analyse every 0.5 s of footage</label>
     <progress id="prog" max="1" value="0" hidden></progress>
   </div>
@@ -102,7 +219,9 @@ details summary{cursor:pointer;color:var(--mut)}
 </aside>
 <section>
   <div id="stats">
-    <div class="stat main" id="sNowBox"><small>People now</small><b id="sNow">0</b><small id="sHow">&nbsp;</small></div>
+    <div class="stat main" id="sNowBox"><small>People now</small><b id="sNow">0</b><small id="sHow">&nbsp;</small>
+      <div id="gauge" class="dashonly"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle id="arc" cx="60" cy="60" r="52" pathLength="100"/></svg><div><span id="gPct">0%</span><small id="gLbl">of peak</small></div></div>
+    </div>
     <div class="stat"><small>Peak</small><b id="sPeak">0</b></div>
     <div class="stat"><small>Average</small><b id="sAvg">0</b></div>
     <div class="stat"><small>Unique tracked</small><b id="sUni">–</b></div>
@@ -111,10 +230,11 @@ details summary{cursor:pointer;color:var(--mut)}
   </div>
   <div id="wrap">
     <canvas id="view" width="960" height="540"></canvas>
-    <div id="hint">Choose a camera, a CCTV window, a file or a stream URL to begin.</div>
+    <div class="scan dashonly"></div><div class="brk dashonly"></div>
+    <div id="hint"><span class="nodash">Choose a camera, a CCTV window, a file or a stream URL to begin.</span><span class="dashonly">Waiting for video. Allow camera access, or exit Dashboard Mode to choose another source.</span></div>
   </div>
   <div id="status">Models download on first Start and are then cached by the browser.</div>
-  <div class="card"><h2>Count over time</h2><canvas id="chart"></canvas></div>
+  <div class="card" id="chartBox"><h2>Count over time</h2><canvas id="chart"></canvas><i id="tip" class="dashonly" hidden></i></div>
 </section>
 </main>
 <video id="video" playsinline muted hidden></video>
@@ -138,6 +258,38 @@ let log = [], recent = [], peak = 0, sum = 0, samples = 0, lastBeep = 0, objUrl 
 const sessions = {};
 
 function status(msg, err){ $('status').textContent = msg; $('status').className = err ? 'err' : ''; }
+
+/* ---------- animated numbers ---------- */
+const calm = matchMedia('(prefers-reduced-motion:reduce)');
+const shown = {};                                      // id -> {val, to, raf}
+function setNum(id, to){
+  const el = $(id), s = shown[id] ||= {val:0, to:0, raf:0};
+  if (s.to === to && el.textContent !== '–') return;
+  cancelAnimationFrame(s.raf);
+  const from = s.val, t0 = performance.now();
+  s.to = to;
+  if (calm.matches || document.hidden){ s.val = to; el.textContent = to; return; }
+  el.textContent = Math.round(from);
+  if (id === 'sNow'){ el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+  s.raf = requestAnimationFrame(function tick(now){
+    const p = Math.min(1, Math.max(0, now - t0) / 350);
+    s.val = p < 1 ? from + (to - from) * (1 - (1-p)**3) : to;
+    el.textContent = Math.round(s.val);
+    if (p < 1) s.raf = requestAnimationFrame(tick);
+  });
+}
+function noNum(id){ cancelAnimationFrame(shown[id]?.raf); delete shown[id]; $(id).textContent = '–'; }
+
+// Ring: current count against the alert limit, or against the peak when no limit is set
+let current = 0;
+function gauge(){
+  const limit = +$('limit').value, base = limit > 0 ? limit : peak;
+  const pct = base ? Math.round(current / base * 100) : 0;
+  $('arc').style.strokeDasharray = `${Math.min(100, pct)} 100`;
+  $('arc').style.opacity = pct ? 1 : 0;
+  $('gPct').textContent = pct + '%';
+  $('gLbl').textContent = limit > 0 ? 'of limit' : 'of peak';
+}
 
 /* ---------- models ---------- */
 async function getORT(){
@@ -395,11 +547,11 @@ async function analyse(time){
 
   peak = Math.max(peak, count); sum += count; samples++;
   const secs = (performance.now()-t0)/1000;
-  $('sNow').textContent = count;
+  current = count; setNum('sNow', count); gauge();
   $('sHow').textContent = useDense ? 'density estimate' : 'detected';
-  $('sPeak').textContent = peak;
-  $('sAvg').textContent = Math.round(sum/samples);
-  $('sUni').textContent = useDense || still ? '–' : unique;
+  setNum('sPeak', peak);
+  setNum('sAvg', Math.round(sum/samples));
+  if (useDense || still) noNum('sUni'); else setNum('sUni', unique);
   $('sLine').textContent = line.length === 2 && !useDense ? `${inN} / ${outN}` : '–';
   $('sFps').textContent = secs.toFixed(secs < 1 ? 2 : 1);
 
@@ -429,7 +581,7 @@ const pause = ms => new Promise(ok => setTimeout(ok, ms));
 
 async function start(){
   const id = ++runId;
-  running = true; $('start').textContent = 'Stop';
+  running = true; $('start').textContent = 'Stop'; document.body.classList.add('running');
   try {
     const mode = $('mode').value;
     if (mode !== 'dense') await session('det');
@@ -470,7 +622,7 @@ async function start(){
   }
   if (id === runId) stop();
 }
-function stop(){ runId++; running = false; $('start').textContent = 'Start counting'; }
+function stop(){ runId++; running = false; $('start').textContent = 'Start counting'; document.body.classList.remove('running'); }
 $('start').onclick = () => running ? (stop(), video.pause(), status('Stopped.')) : start();
 
 /* ---------- drawing ---------- */
@@ -509,10 +661,22 @@ function drawChart(){
   const max = Math.max(5, limit, ...data) * 1.1, y = v => h - 4 - v/max*(h-18);
   g.fillStyle = '#8fa1b3'; g.font = '11px system-ui'; g.fillText(Math.round(max), 2, 10);
   if (limit){ g.strokeStyle = '#f87171'; g.setLineDash([5,4]); g.beginPath(); g.moveTo(0,y(limit)); g.lineTo(w,y(limit)); g.stroke(); g.setLineDash([]); }
+  const dash = document.body.classList.contains('dash'), right = dash ? w - 8 : w;   // room for the moving dot
+  const px = i => data.length < 2 ? 0 : i/(data.length-1)*right;
   g.strokeStyle = '#2dd4bf'; g.lineWidth = 2; g.beginPath();
-  data.forEach((v,i) => { const x = data.length < 2 ? 0 : i/(data.length-1)*w; i ? g.lineTo(x,y(v)) : g.moveTo(x,y(v)); });
+  data.forEach((v,i) => i ? g.lineTo(px(i),y(v)) : g.moveTo(px(i),y(v)));
   g.stroke();
+  $('tip').hidden = !data.length;
+  if (!data.length) return;
+  if (dash){
+    const fill = g.createLinearGradient(0,0,0,h);
+    fill.addColorStop(0,'#2dd4bf66'); fill.addColorStop(1,'#2dd4bf00');
+    g.lineTo(px(data.length-1),h); g.lineTo(0,h); g.fillStyle = fill; g.fill();
+  }
+  $('tip').style.left = c.offsetLeft + px(data.length-1) + 'px';
+  $('tip').style.top = c.offsetTop + y(data.at(-1)) + 'px';
 }
+new ResizeObserver(drawChart).observe($('chart'));
 
 /* ---------- zone / line drawing ---------- */
 function setTool(t){
@@ -542,8 +706,9 @@ view.onclick = e => {
 /* ---------- sources ---------- */
 function resetCounts(){
   tracks = []; nextId = 1; unique = inN = outN = peak = sum = samples = 0; log = []; recent = []; dets = []; heatOn = false;
-  for (const id of ['sNow','sPeak','sAvg']) $(id).textContent = 0;
-  for (const id of ['sUni','sLine','sFps']) $(id).textContent = '–';
+  for (const id of ['sNow','sPeak','sAvg']) setNum(id, 0);
+  for (const id of ['sUni','sLine','sFps']) noNum(id);
+  current = 0; gauge();
   $('sNowBox').classList.remove('alert'); drawChart();
 }
 function release(){
@@ -621,6 +786,24 @@ $('boxes').onchange = render;
 $('model').addEventListener('change', () => { delete sessions.detLocal; $('fDet').value = ''; });
 $('mode').onchange = $('model').onchange = $('what').onchange = () => { if (running){ stop(); video.pause(); status('Settings changed. Press "Start counting" again.'); } recent = []; };
 $('bReset').onclick = () => { resetCounts(); render(); };
+
+$('limit').addEventListener('input', gauge);
+
+/* ---------- dashboard mode ---------- */
+function setDash(on){
+  document.body.classList.toggle('dash', on);
+  $('bDash').textContent = on ? 'Exit dashboard' : 'Dashboard Mode';
+  if (on) $('bDash').before($('start')); else $('startRow').append($('start'));   // same button, always reachable
+  if (on){
+    document.documentElement.requestFullscreen?.()?.catch(() => {});
+    if (!sourceReady) $('bCam').onclick();              // nothing loaded yet: open the camera
+  } else if (document.fullscreenElement) document.exitFullscreen();
+  drawChart();
+}
+$('bDash').onclick = () => setDash(!document.body.classList.contains('dash'));
+addEventListener('keydown', e => { if (e.key === 'Escape' && !document.fullscreenElement && document.body.classList.contains('dash')) setDash(false); });
+const tickClock = () => $('clock').textContent = new Date().toLocaleString('en-IN', {day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'});
+tickClock(); setInterval(tickClock, 1000);
 
 function download(href, name){ const a = document.createElement('a'); a.href = href; a.download = name; a.click(); }
 const stamp = () => new Date().toISOString().slice(0,19).replace(/[:T]/g,'-');
